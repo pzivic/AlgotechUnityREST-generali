@@ -40,7 +40,6 @@ namespace AlgotechUnityREST_generali.Controllers
     /// Metoda treba da prihvati fajl dokumenta iz opsega podržanih OnBase tipova (PDF, Image File...) zajedno sa kolekcijom ključnih reči kao ulaznim parametrima, 
     /// omogućavajući fleksibilan i prilagodljiv import u sistem.
     /// </summary>
-    [Authorize]
     public class DocumentsUniversalController : ApiController
     {
         #region Variable  
@@ -151,6 +150,36 @@ namespace AlgotechUnityREST_generali.Controllers
             /// Tip podatka
             /// </summary>
             public string KeywordDataType { get; set; } = "string";
+        }
+
+        /// <summary>
+        /// Privatna klasa za prikaz podataka o dokumentu
+        /// </summary>
+        [Newtonsoft.Json.JsonObject(Title = "DocumentProperites")]
+
+        private class DocumentProperites
+        {
+            //[JsonProperty(PropertyName = "id")]
+            public long DocumentID { get; set; }
+            public string Name { get; set; }
+            public DateTime DocumentDate { get; set; }
+            public DateTime DateStored { get; set; }
+            public string DocumentTypeName { get; set; }
+            public string DefaultFileTypeName { get; set; }
+            public string Status { get; set; }
+            public string CreatedBy { get; set; }
+
+            public string DocumentUrlByID { get; set; }
+            public string DocumentUrlByKeyword { get; set; }
+            public string DocumentFullPath { get; set; }
+            //public byte[] DocumentFileStream { get; set; }
+
+            public long RevisionID { get; set; }
+            public DateTime RevisionDate { get; set; }
+            public string RevisionComment { get; set; }
+            public string RevisionCreatedByName { get; set; }
+
+            public Dictionary<string, string> KeywordList { get; set; }
         }
         #endregion
 
@@ -332,8 +361,8 @@ namespace AlgotechUnityREST_generali.Controllers
                 }
                 //.
 
-                //Debug.WriteLine(string.Format("Parametri pretrage fromDate: {0} toDate: {1} documentTypeName: {2} clientID: {3} docBarcode {4} groupBarcode {5}.", fromDate, toDate, documentTypeName, clientID, docBarcode, groupBarcode));
-                //_logger.Info(string.Format("Parametri pretrage fromDate: {0} toDate: {1} documentTypeName: {2} clientID: {3} docBarcode {4} groupBarcode {5}.", fromDate, toDate, documentTypeName, clientID, docBarcode, groupBarcode));
+                //Debug.WriteLine(string.Format("Parametri pretrage fromDate: {0} toDate: {1} documentTypeName: {2} clientID: {3} documentRefNo {4} groupBarcode {5}.", fromDate, toDate, documentTypeName, clientID, documentRefNo, groupBarcode));
+                //_logger.Info(string.Format("Parametri pretrage fromDate: {0} toDate: {1} documentTypeName: {2} clientID: {3} documentRefNo {4} groupBarcode {5}.", fromDate, toDate, documentTypeName, clientID, documentRefNo, groupBarcode));
 
                 // Konektuj OnBase
                 _logger.Info("OnBase Connect()");
@@ -348,7 +377,7 @@ namespace AlgotechUnityREST_generali.Controllers
 
                 // Logijemo od momenta uspostavljanja konekcije
                 dateTimeStart = DateTime.Now;
-                _logger.Info("Metoda:: DocumentList start " + dateTimeStart);
+                _logger.Info("Metoda:: DocumentsUniversal/DocumentList start " + dateTimeStart);
 
                 // Kreiraj DocumentQuery objekat
                 DocumentQuery docQuery = application.Core.CreateDocumentQuery();
@@ -618,7 +647,7 @@ namespace AlgotechUnityREST_generali.Controllers
 
                 var dateTimeEnd = DateTime.Now;
                 var diffInSeconds = (dateTimeEnd - dateTimeStart).TotalSeconds;
-                _logger.Info("Metoda:: DocumentList finally " + dateTimeEnd + " sec " + diffInSeconds.ToString());
+                _logger.Info("Metoda:: DocumentsUniversal/DocumentList finally " + dateTimeEnd + " sec " + diffInSeconds.ToString());
             }
             return response;
         }
@@ -953,40 +982,10 @@ namespace AlgotechUnityREST_generali.Controllers
 
         #region DocumentProperties
         /// <summary>
-        /// Privatna klasa za prikaz podataka o dokumentu
-        /// </summary>
-        [Newtonsoft.Json.JsonObject(Title = "DocumentProperites")]
-        
-        private class DocumentProperites
-        {
-            //[JsonProperty(PropertyName = "id")]
-            public long DocumentID { get; set; }
-            public string Name { get; set; }
-            public DateTime DocumentDate { get; set; }
-            public DateTime DateStored { get; set; }
-            public string DocumentTypeName { get; set; }
-            public string DefaultFileTypeName { get; set; }
-            public string Status { get; set; }
-            public string CreatedBy { get; set; }
-
-            public string DocumentUrlByID { get; set; }
-            public string DocumentUrlByKeyword { get; set; }
-            public string DocumentFullPath { get; set; }
-            //public byte[] DocumentFileStream { get; set; }
-
-            public long RevisionID { get; set; }
-            public DateTime RevisionDate { get; set; }
-            public string RevisionComment { get; set; }
-            public string RevisionCreatedByName { get; set; }
-
-            public Dictionary<string, string> KeywordList { get; set; }
-        }
-
-        /// <summary>
         /// Za prosleđeni documentID vraća set podataka o dokumentu
         /// </summary>
         /// <param name="documentID">Identifikator dokumenta u OnBase sistemu</param>
-        /// <param name="docBarcode">Alternativni ključ dokumenta</param>
+        /// <param name="documentRefNo">Alternativni ključ dokumenta</param>
         /// <returns></returns>
         /// <remarks>
         ///</remarks>
@@ -994,7 +993,8 @@ namespace AlgotechUnityREST_generali.Controllers
         /// <response code="400">Ako je element null</response>
         [HttpGet, ActionName("DocumentProperties")]
         [Route("api/DocumentsUniversal/DocumentProperties")]
-        public HttpResponseMessage DocumentProperties(long documentID = 0, string docBarcode = "")
+        [Authorize]
+        public HttpResponseMessage DocumentProperties(long documentID = 0, string documentRefNo = "")
         {
             HttpResponseMessage responseMessage;
             Application application = null;
@@ -1009,7 +1009,7 @@ namespace AlgotechUnityREST_generali.Controllers
 
             try
             {
-                //if (docBarcode == string.Empty) { throw new ArgumentException("Parametar docBarcode mora da bude prosleđen"); }
+                //if (documentRefNo == string.Empty) { throw new ArgumentException("Parametar documentRefNo mora da bude prosleđen"); }
 
                 // Konektuj OnBase
                 _logger.Debug("OnBase Connect()");
@@ -1031,7 +1031,7 @@ namespace AlgotechUnityREST_generali.Controllers
                 {
                     // Može da bude NotFound a može i BadRequest u DocBarcode2DocumentID
                     //httpStatusCode = HttpStatusCode.NotFound;
-                    documentID = unityUDF.DocBarcode2DocumentID(application, docBarcode);
+                    documentID = unityUDF.DocBarcode2DocumentID(application, documentRefNo);
                 }
 
                 _logger.Debug(string.Format("Pokušaj preuzimanja svojstava dokumenta DocumentID: {0}", documentID));
@@ -1095,10 +1095,10 @@ namespace AlgotechUnityREST_generali.Controllers
                 //.
 
                 //
-                if (docBarcode != string.Empty)
+                if (documentRefNo != string.Empty)
                 {
                     var docPopKeyword = System.Configuration.ConfigurationManager.AppSettings["OnBaseDocPopKeyword"];
-                    objDocuments.DocumentUrlByKeyword = webServerURL + string.Format(@"&{0}_0_0_0={1}&keytype=", docPopKeyword, docBarcode);
+                    objDocuments.DocumentUrlByKeyword = webServerURL + string.Format(@"&{0}_0_0_0={1}&keytype=", docPopKeyword, documentRefNo);
                 }
                 //.
 
@@ -1292,6 +1292,84 @@ namespace AlgotechUnityREST_generali.Controllers
                 }
             }
 
+            return responseMessage;
+        }
+        #endregion
+
+        #region DocumentDelete
+        /// <summary>
+        /// Logičko brisanje dokumenta. Dokument se ne uklanja odmah, već se označava za brisanje i postaje nevidljiv korisnicima sistema.
+        /// </summary>
+        /// <param name="documentID">Identifikator dokumenta</param>
+        [HttpDelete, ActionName("DocumentDelete")]
+        [Route("api/DocumentsUniversal/DocumentDelete")]
+        [Authorize]
+        public HttpResponseMessage DocumentDelete(long documentID)
+        {
+            HttpResponseMessage responseMessage;
+            Application application = null;
+            Result ObjResult;
+            string result;
+
+            try
+            {
+                // Konekcija
+                _logger.Info("OnBase Connect()");
+                var obj = new Algotech.UTL.AlgotechUnityUDF.OnBaseConnection();
+                application = obj.OnBaseConnect();
+                if (application == null)
+                {
+                    _logger.Warn("Greška kod uspostavljanja konekcije sa OnBase");
+                    throw new ArgumentException("Greška kod uspostavljanja konekcije sa OnBase. Kontaktirajte OnBase administratora.");
+                }
+                //.
+
+                Storage storage = application.Core.Storage;
+
+                _logger.Debug("Attempting to delete document...");
+
+                Document document = application.Core.GetDocumentByID(documentID) ?? throw new Exception("Document was not found");
+
+                using (DocumentLock documentLock = document.LockDocument())
+                {
+                    if (documentLock.Status != DocumentLockStatus.LockObtained)
+                    {
+                        throw new Exception("Failed to lock document");
+                    }
+                    application.Core.Storage.DeleteDocument(document);
+                }
+
+                _logger.Debug("Document was deleted.");
+
+                result = "True";
+
+                ObjResult = new Result
+                {
+                    Status = result,
+                    Message = "Dokument je uspešno obrisan."
+                };
+                responseMessage = Request.CreateResponse(HttpStatusCode.OK, ObjResult);
+
+            }
+            catch (Exception ex)
+            {
+
+                ObjResult = new Result
+                {
+                    Status = string.Empty,
+                    Message = ex.Message
+                };
+                responseMessage = Request.CreateResponse(HttpStatusCode.BadRequest, ObjResult);
+            }
+            finally
+            {
+                if (application != null)
+                {
+                    _logger.Info("OnBase Disconnect()");
+                    var obj = new Algotech.UTL.AlgotechUnityUDF.OnBaseConnection();
+                    obj.OnBaseDisconnect(application);
+                }
+            }
             return responseMessage;
         }
         #endregion

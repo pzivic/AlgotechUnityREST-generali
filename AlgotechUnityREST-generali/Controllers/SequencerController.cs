@@ -7,6 +7,7 @@
 //
 // Istorija izmena: 
 // 01.11.2026 Revizija koda sa kolegom radi poboljšanja performansi. 
+// 18.11.2026 Uvedena metoda GetModul97 za generisanje kontrolnog broja po algoritmu MOD97.
 // ============================================================================
 
 using System;
@@ -14,28 +15,32 @@ using System.Net;
 using System.Net.Http;
 using System.Web.Http;
 using System.Web.Http.Description;
+
+using Algotech.UTL.AlgotechUnityUDF;
 using AlgotechUnityREST_generali.Models;
 
 /*
 -- Predrag Živić
 -- 05.06.2024
+-- Preduslov za kreiranje sekvence u OnBase bazi podataka.
+-- INS je prefiks za Osiguranje
 
 USE OnBaseUTL
 GO
 
-CREATE SEQUENCE dbo.RefNoMBP AS int START WITH 1 INCREMENT BY 1;
+CREATE SEQUENCE dbo.RefNoINS AS int START WITH 1 INCREMENT BY 1;
 GO
-GRANT UPDATE ON dbo.RefNoMBP TO web_access
+GRANT UPDATE ON dbo.RefNoINS TO web_access
 GO
 
 -- Resetovanje sekvence na početku godine 01.01.2026
-ALTER SEQUENCE dbo.RefNoMBP RESTART WITH 1
+ALTER SEQUENCE dbo.RefNoINS RESTART WITH 1
  */
 
 namespace AlgotechUnityREST_generali.Controllers
 {
     /// <summary>
-    /// Generator sekvenci
+    /// Generator sekvenci (jednostavni model sekvencera) za kreiranje alternativnih ključeva po sekvencama.
     /// </summary>
     [Authorize]
     [ApiExplorerSettings(IgnoreApi=false)]
@@ -55,7 +60,7 @@ namespace AlgotechUnityREST_generali.Controllers
         }
 
         /// <summary>
-        /// Vraća sekvencer
+        /// Vraća sekvencer broj u formatu : prefix-seq.modul97/year
         /// </summary>
         /// <param name="prefix">Prefix</param>
         /// <returns></returns>
@@ -72,21 +77,6 @@ namespace AlgotechUnityREST_generali.Controllers
                 _logger.Info("Konektujem Sql");
                 var sqlHelper = new DataSystem.DAL.SqlHelper.SqlHelper("connection_string_mssql");
 
-                //// Napravi sql string
-                //var sqlString = string.Format(@"SELECT CONCAT(FORMAT(NEXT VALUE FOR dbo.RefNo{0}, '{0}-#'), '/{1}') AS ref_no", prefix, DateTime.Now.Year);
-                //_logger.Info(string.Format("SQL string: {0}", sqlString));
-                //// Pukni upit
-                //var reader = sqlHelper.ExecuteReader(sqlString);
-                //// napuni objekat 
-                //var obj = new SequencerRespons();
-                //if (reader.Read())
-                //{
-                //    obj.RefNo = Convert.ToString(reader["ref_no"]).Trim();
-                //}
-                //reader.Close();
-                //reader.Dispose();
-                ////.
-
                 // Napravi sql string
                 var sqlString = string.Format(@"SELECT NEXT VALUE FOR RefNo{0} AS seq", prefix);
 
@@ -97,7 +87,7 @@ namespace AlgotechUnityREST_generali.Controllers
                 // napuni objekat 
                 var obj = new SequencerRespons();
                 long seq = 0;
-                //var getModul97 = string.Empty;
+                var getModul97 = string.Empty;
                 if (reader.Read())
                 {
                     seq = Convert.ToInt64(reader["seq"]);
@@ -106,9 +96,10 @@ namespace AlgotechUnityREST_generali.Controllers
                 reader.Dispose();
                 //.
 
-                //getModul97 = AlgotechUnityUDF.UnityUDF.GetModul97(prefix + seq + DateTime.Now.Year);
-                //obj.RefNo = string.Format("{0}-{1}{2}/{3}", prefix, seq, getModul97, DateTime.Now.Year);
-                obj.RefNo = string.Format("{0}-{1}/{2}", prefix, seq, DateTime.Now.Year);
+                getModul97 = UnityUDF.GetModul97(prefix + seq + DateTime.Now.Year);
+                obj.RefNo = string.Format("{0}-{1}{2}/{3}", prefix, seq, getModul97, DateTime.Now.Year);
+
+                //obj.RefNo = string.Format("{0}-{1}/{2}", prefix, seq, DateTime.Now.Year);
 
                 // Rezultat objekat koji vraćamo serijalizacijom
                 json = Newtonsoft.Json.JsonConvert.SerializeObject(obj);

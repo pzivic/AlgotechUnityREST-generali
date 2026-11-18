@@ -421,19 +421,10 @@ namespace Algotech.UTL.AlgotechUnityUDF
 
                 _logger.Debug(string.Format("SQL string: {0}", sqlString));
 
-                var dfsNameSpace = System.Configuration.ConfigurationManager.AppSettings["DfsNameSpace"].ToString(); 
-
                 var reader = sqlHelper.ExecuteReader(sqlString);
                 while (reader.Read())
                 {
-                    if (dfsNameSpace == string.Empty)
-                    {
-                        ret = Convert.ToString(reader["LastUsedDrive"] + Convert.ToString(reader["FilePath"]));
-                    }
-                    else
-                    { 
-                        ret = dfsNameSpace + Convert.ToString(reader["FilePath"]);
-                    }
+                    ret = Convert.ToString(reader["LastUsedDrive"] + Convert.ToString(reader["FilePath"]));
                 }
                 reader.Close();
                 return ret;
@@ -800,6 +791,82 @@ namespace Algotech.UTL.AlgotechUnityUDF
 
                 _logger.Debug("Funkcija:: RemoveKeywordRecord finally " + dateTimeEnd + " sec " + diffInSeconds.ToString());
             }
+        }
+        #endregion
+
+        #region GetModul97
+        /// <summary>
+        /// Računaj broj po modulu 97 
+        /// </summary>
+        /// <param name="strBroj"></param>
+        /// <returns></returns>
+        /// <exception cref="Exception"></exception>
+        // 
+        public static string GetModul97(string strBroj)
+        {
+            // Inicijalizacija promenljivih
+            string kontrolniBroj = "";
+            int i;
+
+            // Dodavanje dve nule    
+            strBroj += "00";
+
+            // Kontrola ispravnosti unesenog poziva na broj       
+            foreach (char cifra in strBroj)
+            {
+                if ("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ -".IndexOf(cifra) == -1)
+                {
+                    throw new Exception("Neispravan unos. Dozvoljeno je unositi samo brojeve, velika slova engleskog alfabeta, razmak i znak '-'.");
+                }
+            }
+
+            if (strBroj != "00")
+            {
+                // Konverzija slova u brojeve
+                strBroj = strBroj.Replace("A", "10");
+                strBroj = strBroj.Replace("B", "11");
+                strBroj = strBroj.Replace("C", "12");
+                strBroj = strBroj.Replace("D", "13");
+                strBroj = strBroj.Replace("E", "14");
+                strBroj = strBroj.Replace("F", "15");
+                strBroj = strBroj.Replace("G", "16");
+                strBroj = strBroj.Replace("H", "17");
+                strBroj = strBroj.Replace("I", "18");
+                strBroj = strBroj.Replace("J", "19");
+                strBroj = strBroj.Replace("K", "20");
+                strBroj = strBroj.Replace("L", "21");
+                strBroj = strBroj.Replace("M", "22");
+                strBroj = strBroj.Replace("N", "23");
+                strBroj = strBroj.Replace("O", "24");
+                strBroj = strBroj.Replace("P", "25");
+                strBroj = strBroj.Replace("Q", "26");
+                strBroj = strBroj.Replace("R", "27");
+                strBroj = strBroj.Replace("S", "28");
+                strBroj = strBroj.Replace("T", "29");
+                strBroj = strBroj.Replace("U", "30");
+                strBroj = strBroj.Replace("V", "31");
+                strBroj = strBroj.Replace("W", "32");
+                strBroj = strBroj.Replace("X", "33");
+                strBroj = strBroj.Replace("Y", "34");
+                strBroj = strBroj.Replace("Z", "35");
+
+                // Uklanjanje ne-alfanumerickih karaktera
+                for (i = 0; i < strBroj.Length; i++)
+                {
+                    if (!char.IsNumber(strBroj[i]))
+                    {
+                        strBroj = strBroj.Remove(i, 1).Insert(i, " ");
+                    }
+                }
+
+                strBroj = strBroj.Replace(" ", "");
+                strBroj = strBroj.Replace("-", "");
+
+                // Izracunavanje kontrolnog broja            
+                kontrolniBroj = (98 - (decimal.Parse(strBroj) - Math.Floor(decimal.Parse(strBroj) / 97) * 97)).ToString("00");
+            }
+
+            return kontrolniBroj;
         }
         #endregion
     }
