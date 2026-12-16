@@ -23,7 +23,9 @@
                     <li>@Html.ActionLink("Home", "Index", "Home", new { area = "" }, null)</li>
                     <li>@Html.ActionLink("API", "Index", "Help", new { area = "" }, null)</li>
                     @*Ovde nešto brlja dodaje mi AlgotechUnityREST*@
-                    <li><a href="swagger/ui/index" target="_blank">Swagger</a></li>
+                    @*<li><a href="swagger/ui/index" target="_blank">Swagger</a></li>*@
+                    @*Ovo smo dodali 20261216*@
+                    <li><a href="@Url.Content("~/swagger/ui/index")" target="_blank">Swagger</a></li>
                 </ul>
             </div>
         </div>
