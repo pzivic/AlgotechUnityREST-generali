@@ -1,16 +1,27 @@
-﻿// Predrag Živić
-// 28.11.2022
-// Korisničke funckije za OnBAse Unity API
+﻿// ============================================================================
+// Autor:           Predrag Živić
+// Datum kreiranja: 28.11.2022
+// Naziv:   		Pozivanje REST servisa za digitalno potpisivanje dokumenata
+//
+// Opis:
+// Unity Script koji se poziva iz OnBase Workflow-a preko System Task-a.
+// Skripta poziva eksterni REST servis radi pokretanja procesa digitalnog
+// potpisivanja dokumenata.
+//
+// Istorija izmena:
+// 28.11.2022 - Predrag Živić - Inicijalna verzija
+// 18.12.2026 - Predrag Živić - GetDocumentTypeKeywordConfiguration i GetDocumentTypeRequiredKeywords
+// ============================================================================
 
+
+using DataSystem.DAL.SqlHelper;
+using Hyland.Unity;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 
-using DataSystem.DAL.SqlHelper;
-
-using Hyland.Unity;
 
 namespace Algotech.UTL.AlgotechUnityUDF
 {
@@ -776,7 +787,7 @@ namespace Algotech.UTL.AlgotechUnityUDF
             catch (Exception ex)
             {
                 // Logger
-                _logger.Error(string.Format ("Greška kod uklanjanja ključne reči documentID {0} keywordTypeName {1}.", document.ID, keywordTypeName));
+                _logger.Error(string.Format("Greška kod uklanjanja ključne reči documentID {0} keywordTypeName {1}.", document.ID, keywordTypeName));
                 _logger.Error(ex.Message);
                 _logger.Error(ex.StackTrace);
                 //.
@@ -867,6 +878,145 @@ namespace Algotech.UTL.AlgotechUnityUDF
             }
 
             return kontrolniBroj;
+        }
+        #endregion
+
+        #region GetDocumentTypeKeywordConfiguration
+        /// <summary>
+        /// Vraća konfiguraciju ključnih reči za dati tip dokumenta u OnBase sistemu.
+        /// Važna napomena: Hyland eksplicitno upozorava da konfiguracija obaveznih ključnih reči sama po sebi ne garantuje validaciju prilikom direktnog slanja podataka sistemu. Zato bih u metodi DocumentImport implementirao i dinamičku validaciju obaveznih ključnih reči na osnovu konfiguracije koju sada uspešno čitaš.
+        /// </summary>
+        /// <param name="application">Aktivna OnBase konekcija.</param>
+        /// <param name="documentTypeName">Naziv tipa dokumenta.</param>
+        /// <returns>Lista konfiguracija ključnih reči.</returns>
+        public List<object> GetDocumentTypeKeywordConfiguration(
+            Application application, string documentTypeName)
+        {
+            if (string.IsNullOrWhiteSpace(documentTypeName))
+            {
+                throw new ArgumentException(
+                    "Parametar documentTypeName mora da bude prosleđen.");
+            }
+
+            DocumentType documentType =
+                application.Core.DocumentTypes.Find(documentTypeName);
+
+            if (documentType == null)
+            {
+                throw new Exception(string.Format(
+                    "Nije pronađen tip dokumenta '{0}'.", documentTypeName));
+            }
+
+            var keywordConfigurations = new List<object>();
+
+            KeywordTypeList ktListUniqueness =
+                documentType.KeywordTypesUsedForNewDocumentUniqueness;
+
+            KeywordTypeList ktRequiredForArchivals =
+                documentType.KeywordTypesRequiredForArchival;
+
+            KeywordTypeList ktRequiredForRetrievals =
+                documentType.KeywordTypesRequiredForRetrieval;
+
+            KeywordTypeList ktReadOnlyKeywordTypes =
+                documentType.ReadOnlyKeywordTypes;
+
+            var processedKeywordIDs = new HashSet<long>();
+
+            //// DefaultProperties 
+            //var defaultProperties = new[] 
+            //{    
+            //    typeof(DocumentType),     
+            //    typeof(KeywordRecordType),    
+            //    typeof(KeywordType)
+            //}
+            //.SelectMany(t => t.GetMembers()
+            //    .Where(m => m.Name.IndexOf(
+            //        "Default", StringComparison.OrdinalIgnoreCase) >= 0)
+            //    .Select(m => new
+            //    {
+            //        ClassName = t.Name,
+            //        MemberName = m.Name,
+            //        MemberType = m.MemberType.ToString(),
+            //        Definition = m.ToString()
+            //    }))
+            //.ToList();
+            ////..
+
+            foreach (KeywordRecordType keywordRecordType in documentType.KeywordRecordTypes)
+            {
+                foreach (KeywordType keywordType in keywordRecordType.KeywordTypes)
+                {
+                    // Sprečavanje dupliranja ključnih reči
+                    if (!processedKeywordIDs.Add(keywordType.ID))
+                    {
+                        continue;
+                    }
+
+                    // Preuzimanje podrazumevane vrednosti ključne reči
+                    Keyword defaultKeyword =
+                        keywordType.CreateKeywordWithDefaultValue(documentType);
+
+                    string defaultValue =
+                        defaultKeyword != null && !defaultKeyword.IsBlank
+                            ? defaultKeyword.Value.ToString()
+                            : null;
+
+                    keywordConfigurations.Add(new
+                    {
+                        KeywordID = keywordType.ID,
+                        KeywordName = keywordType.Name,
+                        DataType = keywordType.DataType.ToString(),
+
+                        HasDefaultValue = !string.IsNullOrWhiteSpace(defaultValue),
+                        DefaultValue = defaultValue,
+
+                        IsUniqueness = ktListUniqueness
+                            .Any(x => x.ID == keywordType.ID),
+
+                        IsRequiredForImport = ktRequiredForArchivals
+                            .Any(x => x.ID == keywordType.ID),
+
+                        IsRequiredForRetrieval = ktRequiredForRetrievals
+                            .Any(x => x.ID == keywordType.ID),
+
+                        IsReadOnly = ktReadOnlyKeywordTypes
+                            .Any(x => x.ID == keywordType.ID)
+                    });
+                }
+            }
+
+            return keywordConfigurations;
+        }
+        #endregion
+
+        #region GetDocumentTypeRequiredKeywords
+        /// <summary>
+        /// Vraća ključne reči koje su obavezne prilikom importa
+        /// dokumenta za zadati tip dokumenta u OnBase sistemu.
+        /// </summary>
+        /// <param name="application">Aktivna OnBase konekcija.</param>
+        /// <param name="documentTypeName">Naziv tipa dokumenta.</param>
+        /// <returns>Lista obaveznih tipova ključnih reči.</returns>
+        public KeywordTypeList GetDocumentTypeRequiredKeywords(
+            Application application, string documentTypeName)
+        {
+            if (string.IsNullOrWhiteSpace(documentTypeName))
+            {
+                throw new ArgumentException(
+                    "Parametar documentTypeName mora da bude prosleđen.");
+            }
+
+            DocumentType documentType =
+                application.Core.DocumentTypes.Find(documentTypeName);
+
+            if (documentType == null)
+            {
+                throw new ArgumentException(string.Format(
+                    "Nije pronađen tip dokumenta '{0}'.", documentTypeName));
+            }
+
+            return documentType.KeywordTypesRequiredForArchival;
         }
         #endregion
     }

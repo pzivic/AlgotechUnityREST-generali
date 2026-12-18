@@ -9,16 +9,15 @@
 // 01.11.2026 Revizija koda sa kolegom radi poboljšanja performansi i dodavanja logovanja. 
 // ============================================================================
 
+using AlgotechUnityREST_generali.Models;
+using Hyland.Unity;
+using Newtonsoft.Json;
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Web.Http;
-
-using System.Collections.Generic;
-using System.Globalization;
-
-using Hyland.Unity;
-using AlgotechUnityREST_generali.Models;
 
 namespace AlgotechUnityREST_generali.Controllers
 {
@@ -277,5 +276,6 @@ namespace AlgotechUnityREST_generali.Controllers
             }
         }
         #endregion
+
     }
 }

@@ -11,8 +11,8 @@
 
 using AlgotechUnityREST_generali.Models;
 using Hyland.Unity;
+
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -190,5 +190,68 @@ namespace AlgotechUnityREST_generali.Controllers
             }
         }
         #endregion
+
+        #region DocumentTypeKeywordsConfig
+        /// <summary>
+        /// Vraća pregled konfiguracije ključnih reči za prosleđeni tip dokumenta.
+        /// </summary>
+        /// <param name="documentTypeName">Naziv tipa dokumenta u OnBase sistemu.</param>
+        /// <returns>JSON lista konfiguracija ključnih reči.</returns>
+        [HttpGet, ActionName("DocumentTypeKeywordsConfig")]
+        [Route("api/DocumentTypes/DocumentTypeKeywordsConfig")]
+        public HttpResponseMessage DocumentTypeKeywordsConfig(string documentTypeName)
+        {
+            if (string.IsNullOrWhiteSpace(documentTypeName))
+            {
+                return CreateErrorResponse(
+                    HttpStatusCode.BadRequest,
+                    "DocumentTypeName je obavezan.");
+            }
+
+            Application application = null;
+
+            try
+            {
+                _logger.Info("Povezivanje sa OnBase radi preuzimanja konfiguracije ključnih reči.");
+
+                var connection = new Algotech.UTL.AlgotechUnityUDF.OnBaseConnection();
+                application = connection.OnBaseConnect();
+
+                if (application == null)
+                {
+                    _logger.Warn("OnBase konekcija nije uspostavljena.");
+
+                    return CreateErrorResponse(
+                        HttpStatusCode.ServiceUnavailable,
+                        "OnBase servis trenutno nije dostupan.");
+                }
+
+                var obj = new Algotech.UTL.AlgotechUnityUDF.UnityUDF();
+                var keywordConfigs = obj.GetDocumentTypeKeywordConfiguration(application, documentTypeName);
+
+                return Request.CreateResponse(
+                    HttpStatusCode.OK,
+                    keywordConfigs,
+                    Configuration.Formatters.JsonFormatter);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error(
+                    string.Format(
+                        "Greška pri preuzimanju konfiguracije ključnih reči za DocumentTypeName={0}.",
+                        documentTypeName),
+                    ex);
+
+                return CreateErrorResponse(
+                    HttpStatusCode.InternalServerError,
+                    "Došlo je do greške pri preuzimanju konfiguracije ključnih reči dokumenta.");
+            }
+            finally
+            {
+                DisconnectFromOnBase(application);
+            }
+        }
+        #endregion
+
     }
 }

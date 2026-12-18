@@ -10,9 +10,10 @@
 // zajedno sa kolekcijom ključnih reči kao ulaznim parametrima, omogućavajući fleksibilan i prilagodljiv import u sistem.
 //
 // Istorija izmena:
-// 30.10.2023 - Predrag Živić - Putaju uzima iz web config fajla za DocumentImport,
-// upload pravi guid fajla da ne bi došlo do sudara imena fajla,
-// 
+// 30.10.2023 - Predrag Živić:
+// Putaju uzima iz web config fajla za DocumentImport,
+// upload pravi guid fajla da ne bi došlo do sudara imena fajla.
+// 18.12.2026 - Predrag Živić: Unapređena metoda za DocumentImport vrši se provera obaveznog unosa klučnih reči.
 // ============================================================================
 
 using System;
@@ -833,6 +834,30 @@ namespace AlgotechUnityREST_generali.Controllers
                             "Tip datoteke '{0}' nije pronađen ili nisu podešena prava pristupa servisnom nalogu.",
                             documentImport.DefaultFileTypeName));
 
+                // Provera obaveznih ključnih reči za arhiviranje.
+                var obj = new Algotech.UTL.AlgotechUnityUDF.UnityUDF();
+                var ktRequiredForArchivals = obj.GetDocumentTypeRequiredKeywords(application, documentImport.DocumentTypeName);
+
+                var missingKeywords = ValidateRequiredKeywords(
+                    documentImport,
+                    ktRequiredForArchivals);
+
+                if (missingKeywords.Any())
+                {
+                    return Request.CreateResponse(
+                        HttpStatusCode.BadRequest,
+                        new Result
+                        {
+                            Status = string.Empty,
+                            Message = string.Format(
+                                "Za tip dokumenta '{0}' nisu prosleđene " +
+                                "obavezne ključne reči: {1}.",
+                                documentImport.DocumentTypeName,
+                                string.Join(", ", missingKeywords))
+                        });
+                }
+                //.
+
                 // Svojstva dokumenta
                 StoreNewDocumentProperties storeDocumentProperties =
                     application.Core.Storage.CreateStoreNewDocumentProperties(
@@ -1371,6 +1396,54 @@ namespace AlgotechUnityREST_generali.Controllers
                 }
             }
             return responseMessage;
+        }
+        #endregion
+
+        #region ValidateRequiredKeywords
+        /// <summary>
+        /// Proverava da li su prosleđene sve obavezne ključne reči
+        /// za arhiviranje dokumenta.
+        /// </summary>
+        /// <param name="documentImport">Podaci za import dokumenta.</param>
+        /// <param name="requiredKeywordTypes">Obavezne ključne reči tipa dokumenta.</param>
+        /// <returns>Lista naziva obaveznih ključnih reči koje nedostaju.</returns>
+        private List<string> ValidateRequiredKeywords(
+            DocumentsImport documentImport,
+            KeywordTypeList requiredKeywordTypes)
+        {
+            var missingKeywords = new List<string>();
+
+            var providedKeywords = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+
+            if (documentImport.Keywords != null)
+            {
+                foreach (var keyword in documentImport.Keywords)
+                {
+                    if (keyword != null &&
+                        !string.IsNullOrWhiteSpace(keyword.KeywordName) &&
+                        !string.IsNullOrWhiteSpace(keyword.KeywordValue))
+                    {
+                        providedKeywords.Add(keyword.KeywordName.Trim());
+                    }
+                }
+            }
+
+            // DataSource se prosleđuje kao zaseban atribut.
+            if (!string.IsNullOrWhiteSpace(documentImport.DataSource))
+            {
+                providedKeywords.Add("DataSource");
+            }
+
+            foreach (KeywordType keywordType in requiredKeywordTypes)
+            {
+                if (!providedKeywords.Contains(keywordType.Name))
+                {
+                    missingKeywords.Add(keywordType.Name);
+                }
+            }
+
+            return missingKeywords;
         }
         #endregion
     }
