@@ -728,7 +728,7 @@ namespace AlgotechUnityREST_generali.Controllers
                     throw new ArgumentException("Niste definisali tip datoteke!");
                 }
 
-                if (string.IsNullOrEmpty(documentImport.DataSource))
+                if (string.IsNullOrWhiteSpace(documentImport.DataSource))
                 {
                     throw new ArgumentException("Niste definisali izvor podatka!");
                 }
@@ -736,11 +736,6 @@ namespace AlgotechUnityREST_generali.Controllers
                 if (documentImport.FileName == null || documentImport.FileName.Count == 0)
                 {
                     throw new ArgumentException("Niste definisali datoteku.");
-                }
-
-                if (documentImport.Keywords == null)
-                {
-                    throw new ArgumentException("Niste definisali ključne reči!");
                 }
 
                 // Formiranje pune putanje za privremeno prenete datoteke
@@ -780,27 +775,6 @@ namespace AlgotechUnityREST_generali.Controllers
 
                 documentImport.FileName = fullFilePaths;
 
-                // Beleženje prosleđenih ključnih reči
-                Console.WriteLine($"Received document: {documentImport.DocumentTypeName}");
-
-                foreach (var keyword in documentImport.Keywords)
-                {
-                    if (keyword == null)
-                    {
-                        continue;
-                    }
-
-                    Debug.WriteLine(
-                        $"KeywordName: {keyword.KeywordName} " +
-                        $"Value: {keyword.KeywordValue} " +
-                        $"DataType: {keyword.KeywordDataType}");
-
-                    _logger.Info(
-                        $"KeywordName: {keyword.KeywordName} " +
-                        $"Value: {keyword.KeywordValue} " +
-                        $"DataType: {keyword.KeywordDataType}");
-                }
-
                 // Konekcija na OnBase
                 _logger.Info("OnBase Connect()");
 
@@ -834,13 +808,16 @@ namespace AlgotechUnityREST_generali.Controllers
                             "Tip datoteke '{0}' nije pronađen ili nisu podešena prava pristupa servisnom nalogu.",
                             documentImport.DefaultFileTypeName));
 
-                // Provera obaveznih ključnih reči za arhiviranje.
-                var obj = new Algotech.UTL.AlgotechUnityUDF.UnityUDF();
-                var ktRequiredForArchivals = obj.GetDocumentTypeRequiredKeywords(application, documentImport.DocumentTypeName);
+                // Za proveru i za upis koristimo isti skup vrednosti.
+                var effectiveKeywords = PrepareImportKeywords(documentImport, documentType);
+                var suppliedNames = new HashSet<string>(
+                    effectiveKeywords.Select(k => k.Key), StringComparer.OrdinalIgnoreCase);
 
-                var missingKeywords = ValidateRequiredKeywords(
-                    documentImport,
-                    ktRequiredForArchivals);
+                var missingKeywords = documentType.KeywordTypesRequiredForArchival
+                    .Where(k => !suppliedNames.Contains(k.Name))
+                    .Select(k => k.Name)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
 
                 if (missingKeywords.Any())
                 {
@@ -850,13 +827,12 @@ namespace AlgotechUnityREST_generali.Controllers
                         {
                             Status = string.Empty,
                             Message = string.Format(
-                                "Za tip dokumenta '{0}' nisu prosleđene " +
+                                "Za tip dokumenta '{0}' nedostaju " +
                                 "obavezne ključne reči: {1}.",
                                 documentImport.DocumentTypeName,
                                 string.Join(", ", missingKeywords))
                         });
                 }
-                //.
 
                 // Svojstva dokumenta
                 StoreNewDocumentProperties storeDocumentProperties =
@@ -868,73 +844,56 @@ namespace AlgotechUnityREST_generali.Controllers
                 storeDocumentProperties.DocumentDate = documentImport.DocumentDate;
                 storeDocumentProperties.Comment = documentImport.Comment;
 
-                // Upis ostalih ključnih reči.
-                // DataSource se obrađuje posebno, da bi se uvek upisala vrednost
-                // iz polja documentImport.DataSource i da ne bi bilo duplikata.
-                foreach (var keyword in documentImport.Keywords)
+                // DataSource je već dodat tačno jednom iz posebnog polja.
+                foreach (var keyword in effectiveKeywords)
                 {
-                    if (keyword == null ||
-                        string.IsNullOrWhiteSpace(keyword.KeywordName) ||
-                        string.Equals(
-                            keyword.KeywordName,
-                            "DataSource",
-                            StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
                     var keywordDataType =
                         UnityUDF.GetKeywordDataType(
                             application,
-                            keyword.KeywordName);
+                            keyword.Key);
 
                     switch (keywordDataType)
                     {
                         case KeywordDataType.Numeric9:
                             storeDocumentProperties.AddKeyword(
-                                keyword.KeywordName,
-                                Convert.ToInt32(keyword.KeywordValue));
+                                keyword.Key,
+                                Convert.ToInt32(keyword.Value));
                             break;
 
                         case KeywordDataType.Numeric20:
                             storeDocumentProperties.AddKeyword(
-                                keyword.KeywordName,
-                                Convert.ToInt64(keyword.KeywordValue));
+                                keyword.Key,
+                                Convert.ToInt64(keyword.Value));
                             break;
 
                         case KeywordDataType.AlphaNumeric:
                             storeDocumentProperties.AddKeyword(
-                                keyword.KeywordName,
-                                Convert.ToString(keyword.KeywordValue));
+                                keyword.Key,
+                                Convert.ToString(keyword.Value));
                             break;
 
                         case KeywordDataType.Currency:
                         case KeywordDataType.SpecificCurrency:
                         case KeywordDataType.FloatingPoint:
                             storeDocumentProperties.AddKeyword(
-                                keyword.KeywordName,
-                                Convert.ToDecimal(keyword.KeywordValue));
+                                keyword.Key,
+                                Convert.ToDecimal(keyword.Value));
                             break;
 
                         case KeywordDataType.Date:
                         case KeywordDataType.DateTime:
                             storeDocumentProperties.AddKeyword(
-                                keyword.KeywordName,
-                                Convert.ToDateTime(keyword.KeywordValue));
+                                keyword.Key,
+                                Convert.ToDateTime(keyword.Value));
                             break;
 
                         default:
                             storeDocumentProperties.AddKeyword(
-                                keyword.KeywordName,
-                                Convert.ToString(keyword.KeywordValue));
+                                keyword.Key,
+                                Convert.ToString(keyword.Value));
                             break;
                     }
                 }
-
-                // Dodavanje DataSource tačno jednom, iz posebnog polja zahteva
-                storeDocumentProperties.AddKeyword(
-                    "DataSource",
-                    documentImport.DataSource);
 
                 // Skladištenje novog dokumenta
                 var newDocument = application.Core.Storage.StoreNewDocument(
@@ -1004,6 +963,73 @@ namespace AlgotechUnityREST_generali.Controllers
             return responseMessage;
         }
         #endregion
+
+        #region PrepareImportKeywords
+        /// <summary>
+        /// Zadržava sve neprazne vrednosti iz zahteva. Ako za određeni naziv
+        /// nema nijedne vrednosti, dodaje podrazumevanu vrednost najviše jednom.
+        /// Obrađuje ravnu listu ključnih reči bez grupisanja po instancama.
+        /// </summary>
+        private static List<KeyValuePair<string, object>> PrepareImportKeywords(
+            DocumentsImport documentImport, DocumentType documentType)
+        {
+            var values = new List<KeyValuePair<string, object>>();
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // DataSource je obavezan parametar zahteva i ima prednost nad Keywords.
+            names.Add("DataSource");
+            values.Add(new KeyValuePair<string, object>("DataSource", documentImport.DataSource));
+
+            if (documentImport.Keywords != null)
+            {
+                foreach (var item in documentImport.Keywords)
+                {
+                    if (item == null || string.IsNullOrWhiteSpace(item.KeywordName))
+                    {
+                        continue;
+                    }
+
+                    var name = item.KeywordName.Trim();
+                    if (string.Equals(name, "DataSource", StringComparison.OrdinalIgnoreCase) ||
+                        string.IsNullOrWhiteSpace(Convert.ToString(item.KeywordValue)))
+                    {
+                        continue;
+                    }
+
+                    names.Add(name);
+                    values.Add(new KeyValuePair<string, object>(name, item.KeywordValue));
+                }
+            }
+
+            // Najpre smo prikupili sve vrednosti iz zahteva, pa prazna stavka
+            // ne može da izazove dodavanje defaulta ako kasnije postoji vrednost.
+            var processedIDs = new HashSet<long>();
+            foreach (KeywordRecordType recordType in documentType.KeywordRecordTypes)
+            {
+                foreach (KeywordType type in recordType.KeywordTypes)
+                {
+                    if (!processedIDs.Add(type.ID) || names.Contains(type.Name))
+                    {
+                        continue;
+                    }
+
+                    var configured = type.CreateKeywordWithDefaultValue(documentType);
+                    if (configured == null || configured.IsBlank ||
+                        string.IsNullOrWhiteSpace(Convert.ToString(configured.Value)))
+                    {
+                        continue;
+                    }
+
+                    // Zadržavamo izvorni tip vrednosti do konverzije za AddKeyword.
+                    values.Add(new KeyValuePair<string, object>(type.Name, configured.Value));
+                    names.Add(type.Name);
+                }
+            }
+
+            return values;
+        }
+        #endregion
+
 
         #region DocumentProperties
         /// <summary>
